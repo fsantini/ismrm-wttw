@@ -39,7 +39,10 @@ header p{font-size:.82rem;opacity:.75;margin-top:.3rem}
 .session-card.clickable:hover{transform:translateY(-2px);box-shadow:0 5px 14px rgba(0,0,0,.2)}
 .session-card.full-width{flex:0 0 100%}
 .session-card.partial{flex:1 1 255px;max-width:100%}
-.type-badge{display:inline-block;font-size:.62rem;font-weight:800;letter-spacing:.09em;text-transform:uppercase;padding:.13rem .45rem;border-radius:3px;background:rgba(0,0,0,.18);margin-bottom:.3rem}
+.card-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:.3rem}
+.type-badge{display:inline-block;font-size:.62rem;font-weight:800;letter-spacing:.09em;text-transform:uppercase;padding:.13rem .45rem;border-radius:3px;background:rgba(0,0,0,.18)}
+.cal-btn{background:none;border:none;cursor:pointer;font-size:.9rem;padding:0 .1rem;opacity:.5;transition:opacity .15s;line-height:1;flex-shrink:0}
+.cal-btn:hover{opacity:1}
 .session-name{font-size:.92rem;font-weight:700;line-height:1.3;margin-bottom:.28rem}
 .session-meta{font-size:.73rem;opacity:.82}
 .session-meta span{margin-right:.55rem}
@@ -50,7 +53,11 @@ header p{font-size:.82rem;opacity:.75;margin-top:.3rem}
 .pres-item:last-child{border-bottom:none}
 .pres-dot{width:8px;height:8px;border-radius:50%;margin-top:4px;flex-shrink:0;box-shadow:0 0 0 1px rgba(0,0,0,.15)}
 .toggle-hint{font-size:.68rem;opacity:.6;margin-top:.35rem;text-align:right;font-style:italic}
-.toolbar{display:flex;justify-content:flex-end;padding:.4rem 1rem;background:#f8f8f8;border-bottom:1px solid #e0e0e0}
+.toolbar{display:flex;justify-content:space-between;align-items:center;padding:.4rem 1rem;background:#f8f8f8;border-bottom:1px solid #e0e0e0;flex-wrap:wrap;gap:.4rem}
+.cal-options{display:flex;align-items:center;gap:.55rem;font-size:.78rem;color:#444}
+.cal-options .lbl{font-weight:700;color:#555;white-space:nowrap}
+.cal-radio{display:flex;align-items:center;gap:.25rem;cursor:pointer;white-space:nowrap}
+.cal-radio input{cursor:pointer}
 .btn-expand{font-size:.78rem;padding:.3rem .85rem;border:1px solid #bbb;border-radius:5px;background:#fff;cursor:pointer;transition:background .15s,border-color .15s}
 .btn-expand:hover{background:#f0f0f0;border-color:#999}
 @media(max-width:480px){.session-card.partial{flex:0 0 100%}header h1{font-size:1.25rem}}
@@ -63,7 +70,14 @@ header p{font-size:.82rem;opacity:.75;margin-top:.3rem}
 </header>
 <div class="tabs" id="tabs"></div>
 <div class="legend" id="legend"></div>
-<div class="toolbar"><button class="btn-expand" id="btn-expand">Expand all</button></div>
+<div class="toolbar">
+  <div class="cal-options" id="cal-options">
+    <span class="lbl">Export:</span>
+    <label class="cal-radio"><input type="radio" name="calmode" value="ical" checked> iCal</label>
+    <label class="cal-radio"><input type="radio" name="calmode" value="gcal"> Google Calendar</label>
+  </div>
+  <button class="btn-expand" id="btn-expand">Expand all</button>
+</div>
 <div id="app"></div>
 <script>
 var DATA   = "__SESSIONS_DATA__";
@@ -72,6 +86,8 @@ var CONFIG = "__COLOR_CONFIG__";
 var activeFilterFocus = null;
 var activeFilterType  = null;
 var allExpanded       = false;
+var hasCalendar       = !!(CONFIG.dateMap && Object.keys(CONFIG.dateMap).length > 0);
+if (!hasCalendar) document.getElementById("cal-options").style.display = "none";
 
 // ── Color helpers ────────────────────────────────────────────────────────────
 
@@ -116,6 +132,73 @@ function dotColor(focus) {
   var h = CONFIG.focusHues[focus] != null ? CONFIG.focusHues[focus] : 0;
   var s = CONFIG.focusSat[focus]  != null ? CONFIG.focusSat[focus]  : 50;
   return "hsl(" + h + "," + s + "%,40%)";
+}
+
+// ── Calendar export ───────────────────────────────────────────────────────────
+
+function _icalEscape(str) {
+  return String(str).replace(/\\/g,"\\\\").replace(/;/g,"\\;").replace(/,/g,"\\,").replace(/\n/g,"\\n");
+}
+function _parseTimes(timeStr) {
+  var parts = timeStr.split(/\s*[-–]\s*/);
+  var p = function(t) { var m = (t||"").match(/(\d+):(\d+)/); return m ? [+m[1], +m[2]] : [0, 0]; };
+  return { start: p(parts[0]), end: p(parts[1] || parts[0]) };
+}
+function _fmtDt(dateStr, hm) {
+  return dateStr + "T" + String(hm[0]).padStart(2,"0") + String(hm[1]).padStart(2,"0") + "00";
+}
+function _sessionDesc(s) {
+  if (s.allInteresting) return "(All presentations)";
+  return s.presentations.map(function(p) {
+    return p.title + (p.award ? " 🏆" : "");
+  }).join("\n");
+}
+
+function exportIcal(s) {
+  var dateStr = CONFIG.dateMap[s.date];
+  if (!dateStr) return;
+  var t  = _parseTimes(s.time);
+  var t0 = _fmtDt(dateStr, t.start);
+  var t1 = _fmtDt(dateStr, t.end);
+  var uid = t0 + "-" + s.name.replace(/\W/g,"").substring(0,20) + "@timetable";
+  var ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Conference Timetable//EN\r\n"
+          + "BEGIN:VEVENT\r\n"
+          + "UID:" + uid + "\r\n"
+          + "DTSTART:" + t0 + "\r\n"
+          + "DTEND:" + t1 + "\r\n"
+          + "SUMMARY:" + _icalEscape(s.name) + "\r\n"
+          + "LOCATION:" + _icalEscape(s.place) + "\r\n"
+          + "DESCRIPTION:" + _icalEscape(_sessionDesc(s)) + "\r\n"
+          + "END:VEVENT\r\nEND:VCALENDAR";
+  var blob = new Blob([ics], {type: "text/calendar;charset=utf-8"});
+  var url  = URL.createObjectURL(blob);
+  var a    = document.createElement("a");
+  a.href = url;
+  a.download = s.name.substring(0,50).replace(/[^\w\s-]/g,"").trim().replace(/\s+/g,"-") + ".ics";
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(function() { URL.revokeObjectURL(url); }, 1000);
+}
+
+function exportGcal(s) {
+  var dateStr = CONFIG.dateMap[s.date];
+  if (!dateStr) return;
+  var t  = _parseTimes(s.time);
+  var t0 = _fmtDt(dateStr, t.start);
+  var t1 = _fmtDt(dateStr, t.end);
+  var url = "https://calendar.google.com/calendar/render?action=TEMPLATE"
+          + "&text="     + encodeURIComponent(s.name)
+          + "&dates="    + t0 + "/" + t1
+          + "&location=" + encodeURIComponent(s.place)
+          + "&details="  + encodeURIComponent(_sessionDesc(s));
+  window.open(url, "_blank");
+}
+
+function exportSession(s) {
+  var mode = document.querySelector('input[name="calmode"]:checked');
+  if (mode && mode.value === "gcal") exportGcal(s);
+  else exportIcal(s);
 }
 
 // ── Expand / collapse all ─────────────────────────────────────────────────────
@@ -293,14 +376,29 @@ function renderDay(day) {
                  + '<div class="toggle-hint">' + (allExpanded ? '▼ tap to collapse' : '▶ tap to expand') + '</div>';
       }
 
+      var calBtnHtml = hasCalendar
+        ? '<button class="cal-btn" title="Add to calendar">&#128197;</button>'
+        : '';
       card.innerHTML =
-          '<div class="type-badge">' + s.type + '</div>'
+          '<div class="card-top">'
+        +   '<div class="type-badge">' + s.type + '</div>'
+        +   calBtnHtml
+        + '</div>'
         + '<div class="session-name">' + s.name + awardBadge + '</div>'
         + '<div class="session-meta">'
         +   '<span>\u{1F550} ' + s.time + '</span>'
-        +   '<span>📍 ' + s.place + '</span>'
+        +   '<span>&#128205; ' + s.place + '</span>'
         + '</div>'
         + presHtml;
+
+      if (hasCalendar) {
+        (function(sess) {
+          card.querySelector(".cal-btn").addEventListener("click", function(e) {
+            e.stopPropagation();
+            exportSession(sess);
+          });
+        })(s);
+      }
 
       if (!s.allInteresting && s.presentations.length > 0) {
         card.addEventListener("click", function() {

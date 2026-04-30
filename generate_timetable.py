@@ -247,6 +247,13 @@ def main(argv: list[str] | None = None) -> None:
         help="HTML template file (default: timetable_template.html beside this script)",
     )
     parser.add_argument("--title", default=None, help="Page title (default: derived from CSV name)")
+    parser.add_argument(
+        "--start-date",
+        default=None,
+        metavar="YYYY-MM-DD",
+        help="Date of the first day in the schedule (e.g. 2026-05-11). "
+             "Required to enable calendar export buttons.",
+    )
     args = parser.parse_args(argv)
 
     csv_path = Path(args.csv)
@@ -264,6 +271,17 @@ def main(argv: list[str] | None = None) -> None:
     rows     = parse_csv(csv_path)
     sessions = build_sessions(rows)
     config   = build_color_config(sessions)
+
+    # Calendar date map: day name → "YYYYMMDD"
+    if args.start_date:
+        from datetime import date, timedelta
+        start = date.fromisoformat(args.start_date)
+        config["dateMap"] = {
+            day: (start + timedelta(days=i)).strftime("%Y%m%d")
+            for i, day in enumerate(config["days"])
+        }
+    else:
+        config["dateMap"] = {}
 
     # Render
     template = template_path.read_text(encoding="utf-8")

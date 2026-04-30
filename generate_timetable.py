@@ -6,13 +6,22 @@ Usage:
     python3 generate_timetable.py <input.csv> [output.html] [options]
 
 Options:
-    --template PATH   HTML template to use (default: timetable_template.html
-                      in the same directory as this script)
-    --title TEXT      Page / header title (default: derived from CSV filename)
+    --template PATH      HTML template to use (default: timetable_template.html
+                         in the same directory as this script)
+    --title TEXT         Page / header title (default: derived from CSV filename)
+    --start-date YYYY-MM-DD
+                         Date of the first day when the CSV Date column contains
+                         day names (Monday, Tuesday, …).  Ignored when the CSV
+                         already uses ISO dates (YYYY-MM-DD).
+    --timezone TZ        IANA timezone of the conference (e.g. America/Montreal).
+                         Adds TZID to iCal exports and converts times to UTC for
+                         Google Calendar links.
 
 CSV columns required:
     Date, Time, Place, Session, Session Type, Presentation, Focus, Award_Possible
 
+    • Date field accepts either a day name ("Monday") or an ISO date ("2026-05-11").
+      When ISO dates are used, --start-date is inferred automatically.
     • Presentation = "*"   → every presentation in that session is interesting
     • Focus        = "*"   → general / no specific focus
     • Focus        = "All" → all focus categories
@@ -39,6 +48,9 @@ NEUTRAL_SAT = 12   # near-gray for wildcard / general focuses
 
 # Neutral focus keys: rendered as near-gray regardless of hue pool
 NEUTRAL_KEYS = {"*", "All"}
+
+# Regex that matches an ISO date in the Date column (YYYY-MM-DD)
+_ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 # Lightness assigned per session type, from lightest (most informal / overview)
 # to darkest (most selective / prestigious).  Types not listed here are appended
@@ -251,8 +263,15 @@ def main(argv: list[str] | None = None) -> None:
         "--start-date",
         default=None,
         metavar="YYYY-MM-DD",
-        help="Date of the first day in the schedule (e.g. 2026-05-11). "
-             "Required to enable calendar export buttons.",
+        help="Date of the first day when the CSV uses day names (Monday, …). "
+             "Ignored when the CSV Date column already contains ISO dates.",
+    )
+    parser.add_argument(
+        "--timezone",
+        default=None,
+        metavar="TZ",
+        help="IANA timezone of the conference (e.g. America/Montreal). "
+             "Adds TZID to iCal exports and converts times to UTC for Google Calendar.",
     )
     args = parser.parse_args(argv)
 
@@ -272,16 +291,43 @@ def main(argv: list[str] | None = None) -> None:
     sessions = build_sessions(rows)
     config   = build_color_config(sessions)
 
-    # Calendar date map: day name → "YYYYMMDD"
-    if args.start_date:
-        from datetime import date, timedelta
-        start = date.fromisoformat(args.start_date)
-        config["dateMap"] = {
-            day: (start + timedelta(days=i)).strftime("%Y%m%d")
-            for i, day in enumerate(config["days"])
-        }
+    # ── Date map and day labels ───────────────────────────────────────────────
+    from datetime import date as _date, timedelta
+
+    sample = config["days"][0] if config["days"] else ""
+    using_iso_dates = bool(_ISO_DATE_RE.match(sample))
+
+    if using_iso_dates:
+        if args.start_date:
+            print("Note: --start-date ignored (CSV already contains ISO dates).", file=sys.stderr)
+        date_map  = {d: _date.fromisoformat(d).strftime("%Y%m%d") for d in config["days"]}
+        day_labels = {d: _date.fromisoformat(d).strftime("%a %d %b") for d in config["days"]}
+    elif args.start_date:
+        start = _date.fromisoformat(args.start_date)
+        date_map  = {d: (start + timedelta(days=i)).strftime("%Y%m%d")
+                     for i, d in enumerate(config["days"])}
+        day_labels = {d: d for d in config["days"]}
     else:
-        config["dateMap"] = {}
+        date_map  = {}
+        day_labels = {d: d for d in config["days"]}
+
+    config["dateMap"]   = date_map
+    config["dayLabels"] = day_labels
+
+    # ── Timezone ──────────────────────────────────────────────────────────────
+    if args.timezone and date_map:
+        from zoneinfo import ZoneInfo
+        from datetime import datetime
+        tz = ZoneInfo(args.timezone)
+        utc_offsets = {}
+        for day, ds in date_map.items():
+            dt = datetime(int(ds[:4]), int(ds[4:6]), int(ds[6:8]), 12, 0, tzinfo=tz)
+            utc_offsets[day] = int(dt.utcoffset().total_seconds()) // 60
+        config["timezone"]   = args.timezone
+        config["utcOffsets"] = utc_offsets
+    else:
+        config["timezone"]   = None
+        config["utcOffsets"] = {}
 
     # Render
     template = template_path.read_text(encoding="utf-8")

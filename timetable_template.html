@@ -50,6 +50,9 @@ header p{font-size:.82rem;opacity:.75;margin-top:.3rem}
 .pres-item:last-child{border-bottom:none}
 .pres-dot{width:8px;height:8px;border-radius:50%;margin-top:4px;flex-shrink:0;box-shadow:0 0 0 1px rgba(0,0,0,.15)}
 .toggle-hint{font-size:.68rem;opacity:.6;margin-top:.35rem;text-align:right;font-style:italic}
+.toolbar{display:flex;justify-content:flex-end;padding:.4rem 1rem;background:#f8f8f8;border-bottom:1px solid #e0e0e0}
+.btn-expand{font-size:.78rem;padding:.3rem .85rem;border:1px solid #bbb;border-radius:5px;background:#fff;cursor:pointer;transition:background .15s,border-color .15s}
+.btn-expand:hover{background:#f0f0f0;border-color:#999}
 @media(max-width:480px){.session-card.partial{flex:0 0 100%}header h1{font-size:1.25rem}}
 </style>
 </head>
@@ -60,6 +63,7 @@ header p{font-size:.82rem;opacity:.75;margin-top:.3rem}
 </header>
 <div class="tabs" id="tabs"></div>
 <div class="legend" id="legend"></div>
+<div class="toolbar"><button class="btn-expand" id="btn-expand">Expand all</button></div>
 <div id="app"></div>
 <script>
 var DATA   = "__SESSIONS_DATA__";
@@ -67,6 +71,7 @@ var CONFIG = "__COLOR_CONFIG__";
 
 var activeFilterFocus = null;
 var activeFilterType  = null;
+var allExpanded       = false;
 
 // ── Color helpers ────────────────────────────────────────────────────────────
 
@@ -112,6 +117,22 @@ function dotColor(focus) {
   var s = CONFIG.focusSat[focus]  != null ? CONFIG.focusSat[focus]  : 50;
   return "hsl(" + h + "," + s + "%,40%)";
 }
+
+// ── Expand / collapse all ─────────────────────────────────────────────────────
+
+function setAllExpanded(expand) {
+  allExpanded = expand;
+  document.querySelectorAll(".session-card.partial .pres-list").forEach(function(pl) {
+    pl.classList.toggle("collapsed", !expand);
+    var hint = pl.closest(".session-card").querySelector(".toggle-hint");
+    if (hint) hint.textContent = expand ? "▼ tap to collapse" : "▶ tap to expand";
+  });
+  document.getElementById("btn-expand").textContent = expand ? "Collapse all" : "Expand all";
+}
+
+document.getElementById("btn-expand").addEventListener("click", function() {
+  setAllExpanded(!allExpanded);
+});
 
 // ── Filtering ────────────────────────────────────────────────────────────────
 
@@ -268,8 +289,8 @@ function renderDay(day) {
                + '<span>' + p.title + aw + '</span>'
                + '</div>';
         }).join("");
-        presHtml = '<div class="pres-list collapsed">' + items + '</div>'
-                 + '<div class="toggle-hint">▶ tap to expand</div>';
+        presHtml = '<div class="pres-list' + (allExpanded ? '' : ' collapsed') + '">' + items + '</div>'
+                 + '<div class="toggle-hint">' + (allExpanded ? '▼ tap to collapse' : '▶ tap to expand') + '</div>';
       }
 
       card.innerHTML =

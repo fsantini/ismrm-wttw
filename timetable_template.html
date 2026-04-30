@@ -90,8 +90,9 @@ function dotColor(focus) {
 
 function applyFilters() {
   document.querySelectorAll(".session-card").forEach(function(card) {
-    var matchFocus = !activeFilterFocus || card.dataset.focus === activeFilterFocus;
-    var matchType  = !activeFilterType  || card.dataset.type  === activeFilterType;
+    var isGeneral  = CONFIG.neutralFocuses.indexOf(card.dataset.focus) !== -1;
+    var matchFocus = !activeFilterFocus || isGeneral || card.dataset.focus === activeFilterFocus;
+    var matchType  = !activeFilterType  || card.dataset.type === activeFilterType;
     card.classList.toggle("filtered-out", !(matchFocus && matchType));
   });
   document.querySelectorAll(".time-group").forEach(function(tg) {

@@ -195,12 +195,16 @@ def build_color_config(sessions: list[dict]) -> dict:
     # Days in order of first appearance
     days = list(dict.fromkeys(s["date"] for s in sessions))
 
+    # Neutral focuses are always shown even when a focus filter is active
+    neutral_focuses = [f for f in all_focuses if f in NEUTRAL_KEYS]
+
     return {
-        "focusHues":  focus_hues,
-        "focusSat":   focus_sat,
-        "typeL":      type_l,
-        "focusNames": focus_names,
-        "days":       days,
+        "focusHues":     focus_hues,
+        "focusSat":      focus_sat,
+        "typeL":         type_l,
+        "focusNames":    focus_names,
+        "days":          days,
+        "neutralFocuses": neutral_focuses,
     }
 
 

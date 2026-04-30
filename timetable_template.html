@@ -76,9 +76,36 @@ function bgColor(focus, type) {
   var l = CONFIG.typeL[type]      != null ? CONFIG.typeL[type]      : 60;
   return "hsl(" + h + "," + s + "%," + l + "%)";
 }
+function _linearize(c) {
+  c /= 255;
+  return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+}
+function _hslToRgb(h, s, l) {
+  s /= 100; l /= 100;
+  var a = s * Math.min(l, 1 - l);
+  var f = function(n) {
+    var k = (n + h / 30) % 12;
+    return l - a * Math.max(-1, Math.min(k - 3, Math.min(9 - k, 1)));
+  };
+  return [f(0) * 255, f(8) * 255, f(4) * 255];
+}
+function _luminance(h, s, l) {
+  var rgb = _hslToRgb(h, s, l);
+  return 0.2126 * _linearize(rgb[0])
+       + 0.7152 * _linearize(rgb[1])
+       + 0.0722 * _linearize(rgb[2]);
+}
 function fgColor(focus, type) {
-  var l = CONFIG.typeL[type] != null ? CONFIG.typeL[type] : 60;
-  return l > 58 ? "#1a1a2e" : "#f2f2f2";
+  var h   = CONFIG.focusHues[focus] != null ? CONFIG.focusHues[focus] : 0;
+  var s   = CONFIG.focusSat[focus]  != null ? CONFIG.focusSat[focus]  : 50;
+  var l   = CONFIG.typeL[type]      != null ? CONFIG.typeL[type]      : 60;
+  var bgL = _luminance(h, s, l);
+  // Relative luminance of our two text options: #1a1a2e ≈ 0.0117, #f2f2f2 ≈ 0.898
+  var darkL  = 0.0117;
+  var lightL = 0.898;
+  var cDark  = (bgL + 0.05) / (darkL  + 0.05);
+  var cLight = (lightL + 0.05) / (bgL  + 0.05);
+  return cLight > cDark ? "#f2f2f2" : "#1a1a2e";
 }
 function dotColor(focus) {
   var h = CONFIG.focusHues[focus] != null ? CONFIG.focusHues[focus] : 0;

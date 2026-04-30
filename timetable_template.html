@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>__TITLE__</title>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#f0f2f5;color:#1a1a2e;min-height:100vh}
+header{background:linear-gradient(135deg,#1a1a2e,#16213e);color:#fff;padding:1.4rem 1rem;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,.3)}
+header h1{font-size:1.5rem;font-weight:700;letter-spacing:.01em}
+header p{font-size:.82rem;opacity:.75;margin-top:.3rem}
+.tabs{display:flex;background:#16213e;overflow-x:auto;position:sticky;top:0;z-index:100;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tab-btn{flex:1;min-width:90px;padding:.75rem .5rem;background:none;border:none;border-bottom:3px solid transparent;color:rgba(255,255,255,.55);font-size:.95rem;font-weight:600;cursor:pointer;transition:all .18s;white-space:nowrap}
+.tab-btn:hover{color:#fff;background:rgba(255,255,255,.07)}
+.tab-btn.active{color:#fff;border-bottom-color:#e94560}
+.legend{display:flex;flex-wrap:wrap;gap:.45rem .8rem;padding:.7rem 1rem;background:#fff;border-bottom:1px solid #e0e0e0;align-items:center}
+.legend-title{font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:#888;margin-right:.2rem;white-space:nowrap}
+.legend-section{display:flex;flex-wrap:wrap;gap:.4rem .7rem;align-items:center}
+.legend-item{display:flex;align-items:center;gap:.3rem;font-size:.77rem;color:#333}
+.legend-dot{width:11px;height:11px;border-radius:50%;flex-shrink:0}
+.legend-divider{width:100%;height:0;border-top:1px solid #eee;margin:.2rem 0}
+.legend-type{display:flex;align-items:center;gap:.3rem;font-size:.72rem;color:#555}
+.legend-swatch{width:28px;height:11px;border-radius:3px;flex-shrink:0}
+.day-content{display:none;padding:.9rem}
+.day-content.active{display:block}
+.time-group{margin-bottom:1.1rem}
+.time-label{font-size:.73rem;font-weight:700;color:#666;letter-spacing:.06em;text-transform:uppercase;margin-bottom:.45rem;padding-left:.1rem}
+.sessions-row{display:flex;flex-wrap:wrap;gap:.55rem}
+.session-card{border-radius:10px;padding:.75rem .9rem;transition:transform .14s,box-shadow .14s;box-shadow:0 2px 6px rgba(0,0,0,.13);position:relative;word-break:break-word}
+.session-card.clickable{cursor:pointer}
+.session-card.clickable:hover{transform:translateY(-2px);box-shadow:0 5px 14px rgba(0,0,0,.2)}
+.session-card.full-width{flex:0 0 100%}
+.session-card.partial{flex:1 1 255px;max-width:100%}
+.type-badge{display:inline-block;font-size:.62rem;font-weight:800;letter-spacing:.09em;text-transform:uppercase;padding:.13rem .45rem;border-radius:3px;background:rgba(0,0,0,.18);margin-bottom:.3rem}
+.session-name{font-size:.92rem;font-weight:700;line-height:1.3;margin-bottom:.28rem}
+.session-meta{font-size:.73rem;opacity:.82}
+.session-meta span{margin-right:.55rem}
+.pres-list{margin-top:.65rem;padding-top:.6rem;border-top:1px solid rgba(0,0,0,.14)}
+.pres-list.collapsed{display:none}
+.all-tag{font-size:.82rem;font-style:italic;opacity:.88}
+.pres-item{font-size:.8rem;padding:.28rem 0;border-bottom:1px solid rgba(0,0,0,.08);line-height:1.35;display:flex;align-items:flex-start;gap:.3rem}
+.pres-item:last-child{border-bottom:none}
+.pres-dot{width:8px;height:8px;border-radius:50%;margin-top:4px;flex-shrink:0;box-shadow:0 0 0 1px rgba(0,0,0,.15)}
+.toggle-hint{font-size:.68rem;opacity:.6;margin-top:.35rem;text-align:right;font-style:italic}
+@media(max-width:480px){.session-card.partial{flex:0 0 100%}header h1{font-size:1.25rem}}
+</style>
+</head>
+<body>
+<header>
+  <h1>__TITLE__</h1>
+  <p>Tap a session to see selected presentations &middot; &#127942; = Award eligible</p>
+</header>
+<div class="tabs" id="tabs"></div>
+<div class="legend" id="legend"></div>
+<div id="app"></div>
+<script>
+var DATA   = "__SESSIONS_DATA__";
+var CONFIG = "__COLOR_CONFIG__";
+
+// ── Color helpers ────────────────────────────────────────────────────────────
+
+function bgColor(focus, type) {
+  var h = CONFIG.focusHues[focus] != null ? CONFIG.focusHues[focus] : 0;
+  var s = CONFIG.focusSat[focus]  != null ? CONFIG.focusSat[focus]  : 50;
+  var l = CONFIG.typeL[type]      != null ? CONFIG.typeL[type]      : 60;
+  return "hsl(" + h + "," + s + "%," + l + "%)";
+}
+function fgColor(focus, type) {
+  var l = CONFIG.typeL[type] != null ? CONFIG.typeL[type] : 60;
+  return l > 58 ? "#1a1a2e" : "#f2f2f2";
+}
+function dotColor(focus) {
+  var h = CONFIG.focusHues[focus] != null ? CONFIG.focusHues[focus] : 0;
+  var s = CONFIG.focusSat[focus]  != null ? CONFIG.focusSat[focus]  : 50;
+  return "hsl(" + h + "," + s + "%,40%)";
+}
+
+// ── Legend ───────────────────────────────────────────────────────────────────
+
+var legEl = document.getElementById("legend");
+
+var ft = document.createElement("span");
+ft.className = "legend-title";
+ft.textContent = "Focus:";
+legEl.appendChild(ft);
+
+var fs = document.createElement("div");
+fs.className = "legend-section";
+Object.keys(CONFIG.focusNames).forEach(function(f) {
+  var d = document.createElement("div");
+  d.className = "legend-item";
+  d.innerHTML = '<div class="legend-dot" style="background:' + dotColor(f) + '"></div>'
+              + '<span>' + CONFIG.focusNames[f] + '</span>';
+  fs.appendChild(d);
+});
+legEl.appendChild(fs);
+
+var divider = document.createElement("div");
+divider.className = "legend-divider";
+legEl.appendChild(divider);
+
+var tt = document.createElement("span");
+tt.className = "legend-title";
+tt.textContent = "Shade → session type (light to dark):";
+legEl.appendChild(tt);
+
+var ts = document.createElement("div");
+ts.className = "legend-section";
+// Sort by lightness descending so lightest type appears first
+var typesByL = Object.keys(CONFIG.typeL).sort(function(a, b) {
+  return CONFIG.typeL[b] - CONFIG.typeL[a];
+});
+// Pick any colored focus as the swatch reference
+var refFocus = Object.keys(CONFIG.focusHues).find(function(f) {
+  return (CONFIG.focusSat[f] || 0) > 20;
+}) || Object.keys(CONFIG.focusHues)[0];
+typesByL.forEach(function(t) {
+  var d = document.createElement("div");
+  d.className = "legend-type";
+  d.innerHTML = '<div class="legend-swatch" style="background:hsl('
+              + CONFIG.focusHues[refFocus] + ','
+              + CONFIG.focusSat[refFocus]  + '%,'
+              + CONFIG.typeL[t] + '%)"></div>'
+              + '<span>' + t + '</span>';
+  ts.appendChild(d);
+});
+legEl.appendChild(ts);
+
+// ── Data helpers ─────────────────────────────────────────────────────────────
+
+var byDay = {};
+CONFIG.days.forEach(function(d) {
+  byDay[d] = DATA.filter(function(s) { return s.date === d; });
+});
+
+function parseTime(t) {
+  var m = t.match(/(\d+):(\d+)/);
+  return m ? +m[1] * 60 + +m[2] : 0;
+}
+
+// ── Render a single day ───────────────────────────────────────────────────────
+
+function renderDay(day) {
+  var sessions = byDay[day].slice().sort(function(a, b) {
+    return parseTime(a.time) - parseTime(b.time);
+  });
+
+  var wrap = document.createElement("div");
+  wrap.className = "day-content active";
+  wrap.id = "day-" + day;
+
+  // Group sessions by start-time slot
+  var tkeys = [], tmap = {};
+  sessions.forEach(function(s) {
+    var key = s.time.split(/\s*[-–]\s*/)[0].trim();
+    if (!tmap[key]) { tmap[key] = []; tkeys.push(key); }
+    tmap[key].push(s);
+  });
+
+  tkeys.forEach(function(t) {
+    var group = tmap[t];
+    var tg  = document.createElement("div"); tg.className  = "time-group";
+    var lbl = document.createElement("div"); lbl.className = "time-label";
+    lbl.textContent = "⏰ " + t;
+    tg.appendChild(lbl);
+
+    var row = document.createElement("div");
+    row.className = "sessions-row";
+
+    group.forEach(function(s) {
+      var card = document.createElement("div");
+      card.className = "session-card " + (s.allInteresting ? "full-width" : "partial");
+      if (!s.allInteresting && s.presentations.length > 0) {
+        card.classList.add("clickable");
+      }
+      card.style.background = bgColor(s.focus, s.type);
+      card.style.color      = fgColor(s.focus, s.type);
+
+      var awardBadge = s.sessionAward ? " 🏆" : "";
+
+      var presHtml = "";
+      if (s.allInteresting) {
+        presHtml = '<div class="pres-list"><span class="all-tag">(All presentations)</span></div>';
+      } else if (s.presentations.length > 0) {
+        var items = s.presentations.map(function(p) {
+          var aw = p.award ? ' <span title="Award eligible">🏆</span>' : '';
+          return '<div class="pres-item">'
+               + '<div class="pres-dot" style="background:' + dotColor(p.focus) + '"></div>'
+               + '<span>' + p.title + aw + '</span>'
+               + '</div>';
+        }).join("");
+        presHtml = '<div class="pres-list collapsed">' + items + '</div>'
+                 + '<div class="toggle-hint">▶ tap to expand</div>';
+      }
+
+      card.innerHTML =
+          '<div class="type-badge">' + s.type + '</div>'
+        + '<div class="session-name">' + s.name + awardBadge + '</div>'
+        + '<div class="session-meta">'
+        +   '<span>\u{1F550} ' + s.time + '</span>'
+        +   '<span>📍 ' + s.place + '</span>'
+        + '</div>'
+        + presHtml;
+
+      if (!s.allInteresting && s.presentations.length > 0) {
+        card.addEventListener("click", function() {
+          var pl   = card.querySelector(".pres-list");
+          var hint = card.querySelector(".toggle-hint");
+          if (pl) {
+            pl.classList.toggle("collapsed");
+            if (hint) {
+              hint.textContent = pl.classList.contains("collapsed")
+                ? "▶ tap to expand"
+                : "▼ tap to collapse";
+            }
+          }
+        });
+      }
+      row.appendChild(card);
+    });
+
+    tg.appendChild(row);
+    wrap.appendChild(tg);
+  });
+  return wrap;
+}
+
+// ── Tabs + initial render ─────────────────────────────────────────────────────
+
+var tabsEl = document.getElementById("tabs");
+var appEl  = document.getElementById("app");
+
+CONFIG.days.forEach(function(day, i) {
+  var btn = document.createElement("button");
+  btn.className = "tab-btn" + (i === 0 ? " active" : "");
+  btn.textContent = day;
+  btn.addEventListener("click", function() {
+    document.querySelectorAll(".tab-btn").forEach(function(b) {
+      b.classList.remove("active");
+    });
+    btn.classList.add("active");
+    document.querySelectorAll(".day-content").forEach(function(d) {
+      d.classList.remove("active");
+    });
+    var el = document.getElementById("day-" + day);
+    if (!el) { el = renderDay(day); appEl.appendChild(el); }
+    el.classList.add("active");
+  });
+  tabsEl.appendChild(btn);
+});
+
+if (CONFIG.days.length > 0) {
+  appEl.appendChild(renderDay(CONFIG.days[0]));
+}
+</script>
+</body>
+</html>

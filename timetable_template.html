@@ -18,11 +18,17 @@ header p{font-size:.82rem;opacity:.75;margin-top:.3rem}
 .legend{display:flex;flex-wrap:wrap;gap:.45rem .8rem;padding:.7rem 1rem;background:#fff;border-bottom:1px solid #e0e0e0;align-items:center}
 .legend-title{font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:#888;margin-right:.2rem;white-space:nowrap}
 .legend-section{display:flex;flex-wrap:wrap;gap:.4rem .7rem;align-items:center}
-.legend-item{display:flex;align-items:center;gap:.3rem;font-size:.77rem;color:#333}
+.legend-item{display:flex;align-items:center;gap:.3rem;font-size:.77rem;color:#333;cursor:pointer;padding:.2rem .35rem;border-radius:5px;transition:background .15s,opacity .15s}
+.legend-item:hover{background:rgba(0,0,0,.06)}
 .legend-dot{width:11px;height:11px;border-radius:50%;flex-shrink:0}
 .legend-divider{width:100%;height:0;border-top:1px solid #eee;margin:.2rem 0}
-.legend-type{display:flex;align-items:center;gap:.3rem;font-size:.72rem;color:#555}
+.legend-type{display:flex;align-items:center;gap:.3rem;font-size:.72rem;color:#555;cursor:pointer;padding:.2rem .35rem;border-radius:5px;transition:background .15s,opacity .15s}
+.legend-type:hover{background:rgba(0,0,0,.06)}
 .legend-swatch{width:28px;height:11px;border-radius:3px;flex-shrink:0}
+.filter-active{background:rgba(233,69,96,.13)!important;box-shadow:0 0 0 2px #e94560;font-weight:700}
+.filter-dim{opacity:.28}
+.session-card.filtered-out{display:none!important}
+.time-group.filtered-out{display:none}
 .day-content{display:none;padding:.9rem}
 .day-content.active{display:block}
 .time-group{margin-bottom:1.1rem}
@@ -59,6 +65,9 @@ header p{font-size:.82rem;opacity:.75;margin-top:.3rem}
 var DATA   = "__SESSIONS_DATA__";
 var CONFIG = "__COLOR_CONFIG__";
 
+var activeFilterFocus = null;
+var activeFilterType  = null;
+
 // ── Color helpers ────────────────────────────────────────────────────────────
 
 function bgColor(focus, type) {
@@ -77,6 +86,30 @@ function dotColor(focus) {
   return "hsl(" + h + "," + s + "%,40%)";
 }
 
+// ── Filtering ────────────────────────────────────────────────────────────────
+
+function applyFilters() {
+  document.querySelectorAll(".session-card").forEach(function(card) {
+    var matchFocus = !activeFilterFocus || card.dataset.focus === activeFilterFocus;
+    var matchType  = !activeFilterType  || card.dataset.type  === activeFilterType;
+    card.classList.toggle("filtered-out", !(matchFocus && matchType));
+  });
+  document.querySelectorAll(".time-group").forEach(function(tg) {
+    tg.classList.toggle("filtered-out", !tg.querySelector(".session-card:not(.filtered-out)"));
+  });
+}
+
+function updateLegendState() {
+  document.querySelectorAll("[data-filter-focus]").forEach(function(el) {
+    el.classList.toggle("filter-active", el.dataset.filterFocus === activeFilterFocus);
+    el.classList.toggle("filter-dim",    activeFilterFocus !== null && el.dataset.filterFocus !== activeFilterFocus);
+  });
+  document.querySelectorAll("[data-filter-type]").forEach(function(el) {
+    el.classList.toggle("filter-active", el.dataset.filterType === activeFilterType);
+    el.classList.toggle("filter-dim",    activeFilterType !== null && el.dataset.filterType !== activeFilterType);
+  });
+}
+
 // ── Legend ───────────────────────────────────────────────────────────────────
 
 var legEl = document.getElementById("legend");
@@ -91,8 +124,15 @@ fs.className = "legend-section";
 Object.keys(CONFIG.focusNames).forEach(function(f) {
   var d = document.createElement("div");
   d.className = "legend-item";
+  d.dataset.filterFocus = f;
+  d.title = "Filter by focus: " + CONFIG.focusNames[f];
   d.innerHTML = '<div class="legend-dot" style="background:' + dotColor(f) + '"></div>'
               + '<span>' + CONFIG.focusNames[f] + '</span>';
+  d.addEventListener("click", function() {
+    activeFilterFocus = (activeFilterFocus === f) ? null : f;
+    updateLegendState();
+    applyFilters();
+  });
   fs.appendChild(d);
 });
 legEl.appendChild(fs);
@@ -119,11 +159,18 @@ var refFocus = Object.keys(CONFIG.focusHues).find(function(f) {
 typesByL.forEach(function(t) {
   var d = document.createElement("div");
   d.className = "legend-type";
+  d.dataset.filterType = t;
+  d.title = "Filter by type: " + t;
   d.innerHTML = '<div class="legend-swatch" style="background:hsl('
               + CONFIG.focusHues[refFocus] + ','
               + CONFIG.focusSat[refFocus]  + '%,'
               + CONFIG.typeL[t] + '%)"></div>'
               + '<span>' + t + '</span>';
+  d.addEventListener("click", function() {
+    activeFilterType = (activeFilterType === t) ? null : t;
+    updateLegendState();
+    applyFilters();
+  });
   ts.appendChild(d);
 });
 legEl.appendChild(ts);
@@ -175,6 +222,8 @@ function renderDay(day) {
       if (!s.allInteresting && s.presentations.length > 0) {
         card.classList.add("clickable");
       }
+      card.dataset.focus = s.focus;
+      card.dataset.type  = s.type;
       card.style.background = bgColor(s.focus, s.type);
       card.style.color      = fgColor(s.focus, s.type);
 
@@ -247,6 +296,7 @@ CONFIG.days.forEach(function(day, i) {
     var el = document.getElementById("day-" + day);
     if (!el) { el = renderDay(day); appEl.appendChild(el); }
     el.classList.add("active");
+    applyFilters();
   });
   tabsEl.appendChild(btn);
 });

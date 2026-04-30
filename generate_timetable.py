@@ -135,12 +135,13 @@ def build_sessions(rows: list[dict]) -> list[dict]:
                 if award:
                     session_award = True
 
-        # If focus wasn't set by a wildcard row, infer from most common
-        # non-neutral focus among specific presentations.
+        # If focus wasn't set by a wildcard row, infer from presentations.
+        # If they share a single focus use it; if they span multiple, mark general.
         if session_focus in NEUTRAL_KEYS and presentations:
             real = [p["focus"] for p in presentations if p["focus"] not in NEUTRAL_KEYS]
             if real:
-                session_focus = Counter(real).most_common(1)[0][0]
+                distinct = set(real)
+                session_focus = "*" if len(distinct) > 1 else next(iter(distinct))
 
         sessions.append({
             "date":          date,
